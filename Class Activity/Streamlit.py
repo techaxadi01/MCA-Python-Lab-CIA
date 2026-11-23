@@ -4,6 +4,7 @@ st.title("Student Information System")
 st.header("Student Details")
 st.subheader("Personal Information")
 st.text("Department of Computer Science")
+st.write("Programe: MCA")
 st.caption("Academic Year: 2026-2027")
 st.code("print('Hello, Students!')", language='python')
 st.latex(r"E = mc^2")
@@ -42,14 +43,12 @@ age = st.number_input("Enter your age:",
                       min_value=18, 
                       max_value=100, 
                       value=25)
-
 st.write("### Your age is:", age)
 
 marks = st.slider("Enter your marks:", 
                   min_value=0, 
                   max_value=100, 
                   value=50)
-
 st.write("### Your marks are:", marks)
 
 course = st.selectbox("Select your programme:", 
@@ -77,13 +76,19 @@ file = st.file_uploader("Upload your profile picture:", type=["jpg", "png"])
 if file:
     st.image(file, caption="Uploaded Profile Picture", use_column_width=True)
 
+file1 = st.file_uploader("File Upload", type=['csv','py'])
+if file1 is not None:
+    st.write("File Added")
+
 #Metrics
 col1, col2, col3 = st.columns(3)
 col1.metric("Total Students", 120)
-col2.metric("Average Marks", "88", "-5")
+col2.metric("Average Marks", "88", -5)
 col3.metric("Pass Percentage", "92%", "+3%")
 
+
 import pandas as pd
+
 data = {"Student Name": ["Alice", "Bob", "Charlie", "David"],
         "Python": [85, 90, 78, 92],
         "Data Science": [88, 92, 80, 95],
@@ -93,9 +98,10 @@ df = pd.DataFrame(data)
 st.dataframe(df)
 st.table(df)
 
+st.line_chart(df[["Python", "Data Science", "Machine Learning"]])
 st.line_chart(df.set_index("Student Name")[["Python", "Data Science", "Machine Learning"]])
-
 st.bar_chart(df.set_index("Student Name")[["Python", "Data Science", "Machine Learning"]])
+
 
 import matplotlib.pyplot as plt
 
@@ -106,25 +112,27 @@ ax.set_ylabel("Marks")
 ax.set_title("Python Marks")
 st.pyplot(fig)
 
+
 st.image(
     "https://picsum.photos/500/250",
     caption = "Random Image from Picsum",
     use_container_width=True
 )
 
-'''
-st.audio("Audio.mp3",
+st.audio("https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
          format="audio/mp3",
          start_time=0)
 
-st.video("Video.mp4",
+st.video("https://media.w3.org/2010/05/sintel/trailer_hd.mp4",
          format="video/mp4")
-'''
+
          
 st.map({"latitude": [37.76, 37.77, 37.78], "longitude": [-122.4, -122.41, -122.42]})
 st.balloons()
 st.snow()
 st.progress(0.7)
+
+
 #Forms
 with st.form("Student form:"):
     name = st.text_input("Student Name:")
@@ -136,13 +144,13 @@ with st.form("Student form:"):
     submit = st.form_submit_button("Submit")
 
     if submit:
+        st.spinner("Loading...")
         st.success(f"Student Name: {name}")
         st.write(f"Register Number: {roll_no}")
         st.write(f"Marks: {marks}")
 
-    st.spinner("Loading...")
 
-    #Columns, tabs and layouts
+#Columns, tabs and layouts
 col1, col2 = st.columns(2)
 
 with col1:
