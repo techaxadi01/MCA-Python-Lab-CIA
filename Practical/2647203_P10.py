@@ -10,6 +10,7 @@ import pandas as pd
 
 st.set_page_config(page_title="Microgrid Site Management System", layout="wide")
 
+
 # -----------------------------------------------------------------------
 # 1. Database Configuration & Initialization
 # -----------------------------------------------------------------------
@@ -36,7 +37,7 @@ INITIAL_SITES = [
 
 def get_connection(db_type):
     if db_type == "SQLite":
-        return sqlite3.connect("microgrid_telemetry.db")
+        return sqlite3.connect("microgrid_telemetry.db", check_same_thread=False)
     return mysql.connector.connect(
         host=MYSQL_CONFIG["host"],
         user=MYSQL_CONFIG["user"],
@@ -107,7 +108,7 @@ def init_db(db_type):
 
 
 # -----------------------------------------------------------------------
-# 2. CRUD Functions (Parameterized SQL)
+# 2. CRUD & Reporting Functions
 # -----------------------------------------------------------------------
 def insert_site(db_type, site_id, location, capacity_kw, battery_soc, energy_status):
     conn = None
@@ -220,6 +221,52 @@ def delete_site(db_type, site_id):
             conn.close()
 
 
+def fetch_status_summary(db_type):
+    conn = None
+    cursor = None
+    try:
+        conn = get_connection(db_type)
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT energy_status,
+                   COUNT(*) AS site_count,
+                   ROUND(SUM(capacity_kw), 2) AS total_capacity_kw,
+                   ROUND(AVG(battery_soc), 2) AS avg_battery_soc
+            FROM microgrid_sites
+            GROUP BY energy_status
+            ORDER BY site_count DESC
+        """)
+        rows = cursor.fetchall()
+        cols = ["Energy Status", "Site Count", "Total Capacity (kW)", "Average Battery SoC (%)"]
+        return pd.DataFrame(rows, columns=cols)
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+def fetch_low_battery_sites(db_type, threshold=40.0):
+    conn = None
+    cursor = None
+    try:
+        conn = get_connection(db_type)
+        cursor = conn.cursor()
+        ph = "?" if db_type == "SQLite" else "%s"
+        cursor.execute(
+            f"SELECT site_id, location, capacity_kw, battery_soc, energy_status FROM microgrid_sites WHERE battery_soc < {ph} ORDER BY battery_soc ASC",
+            (threshold,)
+        )
+        rows = cursor.fetchall()
+        cols = ["Site ID", "Location", "Capacity (kW)", "Battery SoC (%)", "Energy Status"]
+        return pd.DataFrame(rows, columns=cols)
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
 # -----------------------------------------------------------------------
 # 3. CRUD Interface Renderer
 # -----------------------------------------------------------------------
@@ -240,12 +287,24 @@ def render_crud_interface(db_type, key_prefix):
         st.error(f"Connection Error: {status_msg}")
         return
 
+    df_summary, _ = read_sites(db_type)
+    if not df_summary.empty:
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Total Sites", len(df_summary))
+        m2.metric("Total Capacity (kW)", f"{df_summary['Capacity (kW)'].sum():.1f}")
+        m3.metric("Average Battery SoC (%)", f"{df_summary['Battery SoC (%)'].mean():.1f}")
+        m4.metric("Surplus Sites", int((df_summary["Energy Status"] == "Surplus").sum()))
+
+        st.subheader("Sites by Energy Status")
+        status_counts = df_summary["Energy Status"].value_counts()
+        st.bar_chart(status_counts)
+
     st.divider()
 
     st.subheader("Navigation")
     operation = st.radio(
         "Navigation",
-        ["Create", "Read", "Update", "Delete"],
+        ["Create", "Read", "Update", "Delete", "Reports"],
         horizontal=True,
         label_visibility="collapsed",
         key=f"{key_prefix}_nav"
@@ -253,7 +312,6 @@ def render_crud_interface(db_type, key_prefix):
 
     st.divider()
 
-    # --- 1. CREATE ---
     if operation == "Create":
         st.subheader("Add New Record")
         with st.form(f"{key_prefix}_create_form", clear_on_submit=True):
@@ -273,10 +331,10 @@ def render_crud_interface(db_type, key_prefix):
                     ok, msg = insert_site(db_type, site_id, location, capacity_kw, battery_soc, energy_status)
                     if ok:
                         st.success(msg)
+                        st.rerun()
                     else:
                         st.error(msg)
 
-    # --- 2. READ ---
     elif operation == "Read":
         st.subheader("View and Search Records")
         f1, f2 = st.columns(2)
@@ -294,7 +352,6 @@ def render_crud_interface(db_type, key_prefix):
             st.write(f"Total Records Found: {len(df_sites)}")
             st.dataframe(df_sites, use_container_width=True, hide_index=True)
 
-    # --- 3. UPDATE ---
     elif operation == "Update":
         st.subheader("Modify Existing Record")
         df_all, _ = read_sites(db_type)
@@ -320,10 +377,10 @@ def render_crud_interface(db_type, key_prefix):
                         ok, msg = update_site(db_type, selected_id, new_loc, new_cap, new_soc, new_status)
                         if ok:
                             st.success(msg)
+                            st.rerun()
                         else:
                             st.error(msg)
 
-    # --- 4. DELETE ---
     elif operation == "Delete":
         st.subheader("Delete Record")
         df_all, _ = read_sites(db_type)
@@ -345,6 +402,18 @@ def render_crud_interface(db_type, key_prefix):
                         st.rerun()
                     else:
                         st.error(msg)
+
+    elif operation == "Reports":
+        st.subheader("Status-Wise Aggregation Report")
+        df_status_rep = fetch_status_summary(db_type)
+        st.dataframe(df_status_rep, use_container_width=True, hide_index=True)
+
+        st.subheader("Low Battery SoC Alert Report (Below 40%)")
+        df_low_soc = fetch_low_battery_sites(db_type, threshold=40.0)
+        if df_low_soc.empty:
+            st.write("All microgrid sites have Battery SoC at or above 40%.")
+        else:
+            st.dataframe(df_low_soc, use_container_width=True, hide_index=True)
 
 
 # -----------------------------------------------------------------------
