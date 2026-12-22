@@ -13,7 +13,7 @@ st.success("Registration completed successfully!")
 st.info("Your examination is schedeuled for Monday.")
 st.warning("Please submit your assginment before the deadline.")
 st.error("Invalid username or password")
-st.exception("An error occurred while processing your request.")
+st.exception(Exception("An error occurred while processing your request."))
 st.help(st.exception)
 
 st.markdown("# Python Programming")
